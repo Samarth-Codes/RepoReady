@@ -1,0 +1,53 @@
+import { signIn } from "./accounts";
+import { expect, test } from "@playwright/test";
+
+test("practices on indexed source, resumes a gap and revisits the relevant lesson", async ({ page, request }) => {
+  await signIn(page,1);
+  const id = process.env.REPOREADY_COURSE_SNAPSHOT;
+  test.skip(!id, "Requires a locally indexed repository and mock provider");
+  const bank = await (await request.get("http://127.0.0.1:8000/api/v1/snapshots/" + id + "/interview")).json();
+  expect(bank.provider).toBe("mock");
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/snapshot/?id=" + id);
+  await page.getByRole("link", {name:"Interview preparation"}).click();
+  await page.getByLabel("Question category").selectOption("Implementation details");
+  await page.getByLabel("Difficulty").selectOption("Advanced");
+  await expect(page.getByText("Reference answer", {exact:true})).toBeVisible();
+  await expect(page.locator(".practice-explanation")).toContainText("isPlainObject");
+  await page.getByRole("button", {name:"Independent practice"}).press("Enter");
+  await page.getByRole("button", {name:"Start practice"}).click();
+  await expect(page.getByText("Reference answer", {exact:true})).toHaveCount(0);
+  await page.getByLabel("Your answer").fill("I scaled this to 10 million users.");
+  await page.getByRole("button", {name:"Assess answer"}).click();
+  await expect(page.getByText("Educational assessment")).toBeVisible();
+  await expect(page.getByRole("heading", {name:"Unsupported claims"})).toBeVisible();
+  await expect(page.locator(".assessment")).toContainText("0%");
+  await page.reload();
+  await expect(page.getByRole("heading", {name:/Question history · 1/})).toBeVisible();
+  await page.getByRole("button", {name:/Read chapter/}).click();
+  await expect(page.getByRole("heading", {name:"Learning objectives"})).toBeVisible();
+  await page.getByRole("button", {name:"Return to interview"}).click();
+  await page.getByRole("button", {name:"Revision notes", exact:true}).click();
+  await expect(page.locator(".notebook-reading")).toBeVisible();
+  await page.getByRole("button", {name:"Return to interview"}).click();
+  await page.getByRole("button", {name:"Answer follow-up"}).click();
+  await expect(page.locator(".practice-heading")).toContainText("actually establish");
+  await page.getByLabel("Your answer").fill("I would check the evidence in the cited source.");
+  await page.getByRole("button", {name:"Assess answer"}).click();
+  await expect(page.getByText("Session complete")).toBeVisible();
+  await page.getByRole("button", {name:"New session"}).click();
+  await page.getByRole("button", {name:"Mock interview",exact:true}).click();
+  await page.getByRole("button", {name:"Start mock interview"}).click();
+  await page.getByLabel("Your answer").fill("Unsure");
+  await page.getByRole("button", {name:"Assess answer"}).click();
+  await expect(page.getByText("Missing concepts", {exact:true})).toBeVisible();
+  for (const width of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({width, height:850});
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.goto("/dashboard/");
+  await page.getByRole("link",{name:/· practice/}).first().click();
+  await expect(page.getByRole("heading",{name:/Question history · 2/})).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -1,0 +1,15 @@
+CREATE TABLE users (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  email text UNIQUE NOT NULL,
+  password_hash text NOT NULL,
+  role text NOT NULL DEFAULT 'editor'
+);
+
+CREATE TABLE issues (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  author_id uuid NOT NULL REFERENCES users(id),
+  title text NOT NULL,
+  status text NOT NULL DEFAULT 'open'
+);
+
+CREATE INDEX issues_author_id_idx ON issues (author_id, id DESC);

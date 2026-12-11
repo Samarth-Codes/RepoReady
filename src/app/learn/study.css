@@ -1,0 +1,30 @@
+.real-study { max-width: 980px; overflow-wrap: anywhere; }
+.real-study .lesson-body { max-width: 820px; margin: auto; }
+.real-study .roadmap-title { width: 100%; text-align: left; }
+.real-study .roadmap-item, .real-study .page-heading > div { min-width: 0; }
+.study-hint { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+.real-study [role=alert] { color: var(--danger); }
+.study-tools, .study-tabs { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-block: 26px; }
+.study-tabs { justify-content: flex-start; gap: 8px 24px; border-bottom: 1px solid var(--border); }
+.study-tabs button { padding-block: 10px; border-bottom: 3px solid transparent; font-size: 14px; font-weight: 550; }
+.study-tabs button[aria-pressed=true] { border-color: currentColor; color: var(--accent); }
+.real-study .lesson-section > h3, .real-study .notebook-reading h3 { margin: 22px 0 6px; font-weight: 650; }
+.real-study .lesson-section ul { list-style: disc; padding-left: 20px; margin-bottom: 10px; }
+.study-diagram { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 28px 12px; }
+.study-diagram strong { padding: 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.study-diagram span { display: grid; justify-items: center; color: var(--signal); font-size: 13px; }
+.study-proof { padding: 12px 16px; background: var(--surface); }
+.study-proof pre { font: 13px/1.6 var(--mono); overflow: auto; }
+.real-study .lesson-related { max-width: 100%; }
+.real-study .lesson-related svg { flex: none; }
+.real-study .notebook-bar h2 { font-size: 18px; margin: 0; }
+.real-study .notebook-topics button { display: block; }
+.recall details { padding-block: 14px; border-bottom: 1px solid var(--border); }
+.recall summary { cursor: pointer; font-weight: 550; }
+.recall p { margin-top: 12px; color: var(--signal); }
+@media (max-width: 600px) {
+  .study-diagram { flex-direction: column; }
+  .study-diagram svg { transform: rotate(90deg); }
+  .real-study .depth-control { display: flex; flex-wrap: wrap; }
+  .real-study .depth-control select { max-width: 100%; }
+}

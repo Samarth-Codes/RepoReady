@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!app/
+!tests/
+!alembic.ini
+!migrations/
+!pyproject.toml
+**/__pycache__/
+**/*.pyc
+
+
+!grants.py

@@ -1,0 +1,14 @@
+.interview-study .practice-answer textarea { min-height: 160px; padding: 14px; margin-bottom: 14px; background: var(--background); font-size: 16px; }
+.interview-study .practice-body h3 { font-size: 15px; margin-block: 14px 6px; font-weight: 600; }
+.interview-study .practice-body h3:first-child { margin-top: 0; }
+.interview-study .review-queue p { margin: 8px 0 14px; }
+.interview-study .review-queue button, .interview-study .review-queue summary { text-align: left; padding: 10px 0; border-top: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+.interview-study .review-queue button, .revision-links button { color: var(--accent); font-weight: 550; }
+.interview-study .review-queue h2:not(:first-child) { margin-top: 24px; }
+.revision-links, .assessment dl { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 14px 0 22px; font-size: 14px; }
+.assessment dl { background: var(--signal-soft); color: var(--signal); padding: 14px; border-radius: 8px; }
+.assessment dt { font-size: 12px; }
+.assessment dd { text-transform: capitalize; font-weight: 600; }
+.interview-study .segmented { flex-wrap: wrap; max-width: 100%; }
+.interview-study .interview-page-tools select { max-width: 100%; }
+.interview-study button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }

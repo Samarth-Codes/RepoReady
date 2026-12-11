@@ -1,0 +1,5 @@
+import { request } from "../lib/api";
+
+export async function saveIssue(title: string) {
+  return request("/issues", { method: "POST", body: { title } });
+}

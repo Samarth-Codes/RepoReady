@@ -1,0 +1,96 @@
+import { test, expect, type Page } from "@playwright/test";
+
+const inspector = (page: Page) => page.getByRole("complementary", { name: "Component inspector" });
+const graphNode = (page: Page, name: string) => page.locator(".react-flow__node").filter({ has: page.locator(".card-title strong", { hasText: name }) }).first();
+
+test("traverses architecture, files, symbols, decisions, and graph controls", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+  await page.goto("/repo/trackline/architecture/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Architecture explorer");
+  await expect(page.locator(".react-flow__node")).toHaveCount(8);
+  await graphNode(page, "React").click();
+  await expect(inspector(page).getByRole("heading", { name: "React" })).toBeVisible();
+  await inspector(page).getByRole("button", { name: "Decisions" }).click();
+  await expect(inspector(page).getByText("Shared API client")).toBeVisible();
+  await inspector(page).getByRole("button", { name: "Overview" }).click();
+  await inspector(page).getByRole("button", { name: "Explore modules" }).click();
+  await expect(page.getByRole("navigation", { name: "Architecture breadcrumbs" }).getByText("React")).toBeVisible();
+  await graphNode(page, "Application pages").dblclick();
+  await graphNode(page, "Login.tsx").dblclick();
+  await graphNode(page, "submit").click();
+  await expect(inspector(page).getByText("Function signature")).toBeVisible();
+  await inspector(page).getByRole("button", { name: "Source", exact: true }).click();
+  const source = inspector(page).getByRole("link", { name: "Open demo source" });
+  await expect(source).toHaveAttribute("href", "/trackline-source/web/pages/Login.tsx.txt");
+  await expect.poll(async () => (await page.request.get((await source.getAttribute("href"))!)).status()).toBe(200);
+  await expect(inspector(page).locator(".code-line span[style*='--shiki']").first()).toBeAttached();
+  await page.getByRole("navigation", { name: "Architecture breadcrumbs" }).getByRole("button", { name: "Application", exact: true }).click();
+  await expect(page.locator(".react-flow__node")).toHaveCount(8);
+
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  const viewport = page.locator(".react-flow__viewport");
+  await expect(viewport).toHaveAttribute("style", /scale\(/);
+  const pane = page.locator(".react-flow__pane");
+  const box = (await pane.boundingBox())!;
+  const offset = { x: box.x + 30, y: box.y + 35 };
+  const transform = await viewport.getAttribute("style");
+  await page.mouse.move(offset.x, offset.y);
+  await page.mouse.down();
+  await page.mouse.move(offset.x + 50, offset.y + 32, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => viewport.getAttribute("style")).not.toBe(transform);
+  await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+  await page.getByRole("button", { name: "Fit graph", exact: true }).click();
+  await page.getByRole("button", { name: "Reset layout", exact: true }).click();
+  await page.getByRole("button", { name: "Show minimap", exact: true }).click();
+  await expect(page.locator(".canvas-minimap")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Frontend", exact: true }).uncheck();
+  await expect(page.locator(".react-flow__node")).toHaveCount(7);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("textbox", { name: "Search repository" }).fill("routes.ts");
+  await page.getByRole("textbox", { name: "Search repository" }).press("Enter");
+  await expect(inspector(page).getByRole("heading", { name: "routes.ts" })).toBeVisible();
+  await page.getByRole("button", { name: "Dependencies", exact: true }).click();
+  await expect(graphNode(page, "auth.ts")).toBeVisible();
+  await page.getByRole("button", { name: "Database", exact: true }).click();
+  await expect(graphNode(page, "users")).toBeVisible();
+  await expect(graphNode(page, "issues").getByText("author_id", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Learning", exact: true }).click();
+  await expect(page.getByText("Learning progress is saved on this device")).toBeVisible();
+  await page.getByRole("button", { name: "Full screen", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Exit full screen" })).toBeVisible();
+  await page.getByRole("button", { name: "Exit full screen" }).click();
+  expect(errors).toEqual([]);
+});
+
+test("plays successful and failed sequences and links to their sources", async ({ page }) => {
+  await page.goto("/repo/trackline/flows/login/");
+  const player = page.getByRole("region", { name: "Simulated request playback" });
+  await expect(player.getByText("Step 1 of 12")).toBeVisible();
+  await player.getByRole("button", { name: "Next step" }).click();
+  await expect(player.getByText("Check required fields")).toBeVisible();
+  await player.getByRole("button", { name: "Previous step" }).click();
+  await player.getByLabel("Playback speed").selectOption("2");
+  await player.getByRole("button", { name: "Play trace", exact: true }).click();
+  await expect(player.getByText("Step 2 of 12")).toBeVisible();
+  await player.getByRole("button", { name: "Pause trace" }).click();
+  await player.getByRole("button", { name: "Replay trace", exact: true }).click();
+  await expect(player.getByText("Step 1 of 12")).toBeVisible();
+  await player.getByLabel("Request scenario").selectOption("invalid");
+  await expect(page).toHaveURL(/\/flows\/invalid\/?$/);
+  await expect(player.getByText("401", { exact: true })).toBeVisible();
+  await player.getByRole("slider").focus();
+  await page.keyboard.press("End");
+  await expect(player.getByText("Show the login error")).toBeVisible();
+  await player.getByRole("button", { name: /submit · L/ }).click();
+  await expect(page.getByRole("link", { name: "Open demo source" })).toBeVisible();
+  await expect(player.getByLabel("Request scenario").locator("option")).toHaveCount(9);
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await expect(page.locator(".graph-card[data-active=true]")).toHaveCount(1);
+});
+

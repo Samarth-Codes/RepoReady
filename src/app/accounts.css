@@ -1,0 +1,9 @@
+.account-panel { display:grid; gap:22px; margin:0 0 32px; overflow-wrap:anywhere }
+.account-strip { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; padding-block:14px; font-size:14px; border-bottom:1px solid var(--border) }
+.account-panel button:not([class]), .account-panel summary, .private-study summary { cursor:pointer; text-decoration:underline; text-underline-offset:4px }
+.account-panel details p { margin-top:12px; max-width:72ch; color:var(--muted) }
+.account-name { max-width:18ch; overflow:hidden; white-space:nowrap }
+.private-study textarea { width:100%; padding:12px; background:var(--sheet); color:var(--text); border:1px solid var(--border); border-radius:7px; font:inherit; resize:vertical }
+.private-study .account-strip, .private-study details { margin-bottom:16px }
+.private-study { overflow-wrap:anywhere; min-width:0 }
+@media (max-width:600px) { .account-name { max-width:11ch } .site-actions .text-control { font-size:12px } }

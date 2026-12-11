@@ -1,0 +1,106 @@
+name: repoready
+x-app: &app
+  image: repoready-backend:local
+  environment: &app_environment
+    DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://repoready:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}@db:5432/repoready}
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+    APP_ENV: ${APP_ENV:-production}
+    POOL_SIZE: ${POOL_SIZE:-6}
+    POOL_OVERFLOW: ${POOL_OVERFLOW:-4}
+    DEVELOPMENT_GATEWAY: 172.29.231.1
+    ALLOWED_FRONTEND_ORIGINS: ${ALLOWED_FRONTEND_ORIGINS:-["http://localhost:3000","http://127.0.0.1:3000"]}
+  init: true
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: repoready
+      POSTGRES_USER: repoready
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U repoready -d repoready"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  api:
+    <<: *app
+    environment:
+      <<: *app_environment
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      OAUTH_CALLBACK_URL: ${OAUTH_CALLBACK_URL:-http://127.0.0.1:8000/api/v1/auth/callback}
+      FRONTEND_URL: ${FRONTEND_URL:-http://127.0.0.1:3000}
+      IP_RPM: ${IP_RPM:-600}
+      ACCOUNT_RPM: ${ACCOUNT_RPM:-120}
+      USER_ANALYSES: ${USER_ANALYSES:-10}
+      USER_LEARNING: ${USER_LEARNING:-60}
+      USER_INTERVIEWS: ${USER_INTERVIEWS:-12}
+      QUEUE_CAPACITY: ${QUEUE_CAPACITY:-24}
+      CACHE_SECONDS: ${CACHE_SECONDS:-900}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+      PROVIDER_CONCURRENCY: ${PROVIDER_CONCURRENCY:-2}
+      PROJECTION_CONCURRENCY: ${PROJECTION_CONCURRENCY:-2}
+      GEMINI_FREE_TIER: ${GEMINI_FREE_TIER:-false}
+      AI_DAILY_CENTS: ${AI_DAILY_CENTS:-0}
+      AI_CENTS_PER_MILLION: ${AI_CENTS_PER_MILLION:-0}
+      SESSION_HOURS: ${SESSION_HOURS:-24}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-3.8-flash}
+      AI_DAILY_REQUESTS: ${AI_DAILY_REQUESTS:-0}
+      AI_DAILY_TOKENS: ${AI_DAILY_TOKENS:-0}
+      AI_MAX_INPUT_TOKENS: ${AI_MAX_INPUT_TOKENS:-16000}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-2048}
+      AI_TIMEOUT: ${AI_TIMEOUT:-30}
+      AI_RETRIES: ${AI_RETRIES:-1}
+    build: .
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers --no-access-log"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 12
+  worker:
+    <<: *app
+    environment:
+      <<: *app_environment
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    pull_policy: never
+    command: ["celery", "-A", "app.workers.tasks:celery", "worker", "--loglevel=INFO", "--concurrency=${WORKER_CONCURRENCY:-2}", "--hostname=worker@%h"]
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.tasks:celery inspect ping -d worker@$$HOSTNAME --timeout 4"]
+      interval: 15s
+      timeout: 8s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  pgdata:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.29.231.0/24
+          gateway: 172.29.231.1

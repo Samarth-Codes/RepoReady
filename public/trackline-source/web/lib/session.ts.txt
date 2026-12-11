@@ -1,0 +1,5 @@
+let token: string | undefined;
+export const getSession = () => token;
+export function setSession(value: string) {
+  token = value;
+}

@@ -1,0 +1,5 @@
+import { request } from "../lib/api";
+
+export async function loadLabels() {
+  return request("/labels");
+}

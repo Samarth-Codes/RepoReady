@@ -1,0 +1,166 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { readFileSync } from "node:fs";
+
+const repo = "/repo/trackline";
+
+test("analyzes the demo, completes a chapter, and resumes across deep links", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (event) => { if (event.type() === "error") errors.push(event.text()); });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Learn the system/);
+  await page.route("**/api/v1/analyses", (route) => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" },
+    json: { id: "example", status: "queued", progress: 0, stage: "Waiting for worker" }, status: 202,
+  }));
+  await page.route("**/api/v1/analyses/example/events", (route) => route.fulfill({
+    headers: { "Access-Control-Allow-Origin": "*" }, contentType: "text/event-stream",
+    body: 'event: progress\ndata: {"status":"failed","error":"Public repository or requested Git object not found."}\n\n',
+  }));
+  await page.getByRole("textbox", { name: "GitHub repository URL" }).fill("https://github.com/example/other");
+  await page.getByRole("button", { name: "Analyze repository" }).click();
+  await expect(page.getByText("Public repository or requested Git object not found.")).toBeVisible();
+  await page.getByRole("button", { name: "Use demo URL" }).click();
+  await page.getByRole("button", { name: "Analyze repository" }).click();
+  await page.getByRole("button", { name: "Cancel analysis" }).click();
+  await expect(page.getByText("Analysis cancelled.")).toBeVisible();
+  await page.getByRole("button", { name: "Analyze repository" }).click();
+  await expect(page.getByRole("heading", { name: "Trackline", exact: true })).toBeVisible();
+  const map = page.getByRole("region", { name: "Trackline architecture map" });
+  await expect(map.getByText("The browser sends a REST request and receives JSON.")).toBeVisible();
+  await map.getByRole("link", { name: /PostgreSQL/ }).focus();
+  await expect(map.getByText("Relational storage for accounts", { exact: false })).toBeVisible();
+  await map.getByRole("button", { name: "Read issues", exact: true }).click();
+  await expect(map.getByText("Express checks the session, looks in Redis, and reads PostgreSQL on a cache miss.")).toBeVisible();
+  await expect(map.getByRole("link", { name: "Open request trace" })).toHaveAttribute("href", /\/flows\/dashboard\/?$/);
+  const nav = page.getByRole("navigation", { name: "Repository navigation" });
+  await nav.getByRole("link", { name: "Roadmap" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Learning roadmap");
+  await page.getByRole("link", { name: "Database and data modeling", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/learn\/database\/?$/);
+  await page.getByRole("button", { name: "Follow author_id", exact: true }).click();
+  await expect(page.getByText("The foreign key points to an existing user.", { exact: true })).toBeVisible();
+  await page.getByRole("radio", { name: "The foreign key constraint" }).check();
+  await page.getByRole("button", { name: "Check answer" }).click();
+  await expect(page.getByRole("status")).toContainText("Correct.");
+  await page.getByRole("button", { name: "Mark lesson complete" }).click();
+  await expect(page.getByRole("button", { name: "Lesson complete" })).toBeDisabled();
+  await page.getByRole("link", { name: /Database schema/ }).click();
+  await expect(page).toHaveURL(/\/learn\/database\/schema\/?$/);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Database and data modeling");
+  await page.goForward();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Database schema");
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Database schema");
+  await nav.getByRole("link", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Resume lesson" })).toHaveAttribute("href", /\/learn\/database\/schema\/?$/);
+  await nav.getByRole("link", { name: "Progress" }).click();
+  await expect(page.getByText("1 of 11 chapters complete")).toBeVisible();
+  await nav.getByRole("link", { name: "Visual playground" }).click();
+  await page.getByRole("link", { name: /User login/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("User login");
+  expect(errors).toEqual([]);
+});
+
+test("saves bookmarks and edited personal notes, downloads Markdown, and restores interview answers", async ({ page }) => {
+  await page.goto(repo + "/notes/");
+  await page.getByRole("textbox", { name: "Search notes" }).fill("primary keys");
+  await page.getByRole("button", { name: "Bookmark note" }).click();
+  await page.getByLabel("Filter notes").selectOption("bookmarked");
+  await page.getByRole("button", { name: "Review flashcards" }).click();
+  await page.getByRole("button", { name: "Reveal answer" }).click();
+  await expect(page.getByText("Primary keys identify rows.", { exact: false })).toBeVisible();
+  await page.getByRole("textbox", { name: "Search notes" }).clear();
+  await page.getByRole("button", { name: "Add personal note" }).click();
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Review the issue index");
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill("The index supports an author filter.");
+  await page.getByRole("button", { name: "Save note" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Note", exact: true }).fill("The index supports author filtering and descending ID order.");
+  await page.getByRole("button", { name: "Save note" }).click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export Markdown" }).click();
+  const markdown = await download;
+  expect(markdown.suggestedFilename()).toBe("trackline-revision-notes.md");
+  expect(readFileSync((await markdown.path())!, "utf8")).toContain("The index supports author filtering and descending ID order.");
+  await page.reload();
+  await expect(page.getByText("The index supports author filtering and descending ID order.")).toBeVisible();
+  await page.getByLabel("Filter notes").selectOption("bookmarked");
+  await expect(page.getByRole("heading", { name: "Primary keys and foreign keys" })).toBeVisible();
+
+  const nav = page.getByRole("navigation", { name: "Repository navigation" });
+  await nav.getByRole("link", { name: "Interview" }).click();
+  await expect(page.getByText("Suggested answer", { exact: true })).toBeVisible();
+  await page.getByLabel("Repository topic").selectOption("schema");
+  await expect(page.getByRole("heading", { name: "How does the schema enforce the relationship between users and issues?" })).toBeVisible();
+  await page.getByLabel("Repository topic").selectOption("all");
+  await page.getByRole("button", { name: "Practice", exact: true }).click();
+  await page.getByRole("textbox", { name: "Your answer", exact: true }).fill("The form hands work to the API.");
+  await page.getByRole("button", { name: "Show hint" }).click();
+  await expect(page.getByText("Follow Login.tsx", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Reveal suggested answer" }).click();
+  await page.getByRole("button", { name: "Mark for review" }).click();
+  await page.getByRole("link", { name: "Start mock interview" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mock interview");
+  await expect(page.getByRole("textbox", { name: "Your answer", exact: true })).toHaveValue("The form hands work to the API.");
+  await page.getByRole("button", { name: "Show follow-up question" }).click();
+  await page.getByRole("textbox", { name: "Your follow-up answer" }).fill("The browser memory starts fresh.");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.getByLabel("Explanation depth").selectOption("Technical");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByLabel("Explanation depth")).toHaveValue("Technical");
+  await expect(page.getByRole("button", { name: "Marked for review" })).toBeVisible();
+  await page.getByRole("button", { name: "Show follow-up question" }).click();
+  await expect(page.getByRole("textbox", { name: "Your follow-up answer" })).toHaveValue("The browser memory starts fresh.");
+});
+
+test("audits primary learning pages in both themes and at three viewport sizes", async ({ page }, testInfo) => {
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
+  const violations = async () => (await new AxeBuilder({ page }).setLegacyMode().withTags(tags).analyze()).violations.map(({ id, nodes }) => ({ id, nodes: nodes.map((node) => node.target) }));
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: testInfo.outputPath("landing-desktop.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await violations()).toEqual([]);
+  await expect.poll(() => page.getByRole("region", { name: "Trackline architecture map" }).evaluate((map) => {
+    const bounds = map.getBoundingClientRect();
+    return [...map.querySelectorAll(".project-node")].every((node) => node.getBoundingClientRect().right <= bounds.right);
+  })).toBe(true);
+  await expect.poll(() => page.locator(".project-node strong").filter({ hasText: "PostgreSQL" }).evaluate((title) => title.scrollWidth <= title.clientWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("landing-mobile.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.keyboard.press("Tab");
+  await expect(page.locator(":focus")).toBeVisible();
+  await page.getByRole("link", { name: "Explore Trackline demo" }).click();
+  expect(await violations()).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("overview-desktop.png"), fullPage: true });
+  await page.getByRole("navigation", { name: "Repository navigation" }).getByRole("link", { name: "Roadmap" }).click();
+  await page.setViewportSize({ width: 820, height: 1050 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(820);
+  await page.screenshot({ path: testInfo.outputPath("roadmap-tablet.png") });
+  await page.goto(repo + "/learn/database/");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await violations()).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("database-mobile.png"), fullPage: true });
+  await page.goto(repo + "/flows/");
+  const requestList = page.locator(".flow-list");
+  await expect(requestList.getByRole("link")).toHaveCount(9);
+  await expect.poll(() => requestList.evaluate((list) => list.scrollWidth <= list.clientWidth)).toBe(true);
+  expect(await violations()).toEqual([]);
+  await page.getByLabel("Repository page").selectOption("/progress");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Learning progress");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(repo + "/flows/invalid/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Invalid credentials");
+  await page.getByLabel("Trace step").focus();
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowLeft");
+  await page.screenshot({ path: testInfo.outputPath("request-dark.png"), fullPage: true });
+  expect(await violations()).toEqual([]);
+});

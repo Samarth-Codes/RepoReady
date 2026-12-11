@@ -1,0 +1,5 @@
+# Trackline architecture
+
+The issue list uses a 60-second, per-user cache. This keeps repeated dashboard
+reads off PostgreSQL while bounding the time an old cache entry can survive.
+After creating an issue, the service deletes the corresponding cache key.

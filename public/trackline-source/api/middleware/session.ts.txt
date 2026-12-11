@@ -1,0 +1,21 @@
+import jwt from "jsonwebtoken";
+
+export function validateCredentials(req, res, next) {
+  const { email, password } = req.body ?? {};
+  if (typeof email !== "string" || !email.includes("@") ||
+      typeof password !== "string" || password.length < 8) {
+    return res.status(400).json({ error: "Invalid credentials format" });
+  }
+  next();
+}
+
+export function requireSession(req, res, next) {
+  try {
+    const [scheme, token] = (req.get("Authorization") ?? "").split(" ");
+    if (scheme !== "Bearer") return res.status(401).json({ error: "Sign in required" });
+    req.viewer = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+  } catch {
+    return res.status(401).json({ error: "Sign in required" });
+  }
+  next();
+}

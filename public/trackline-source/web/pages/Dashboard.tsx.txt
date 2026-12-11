@@ -1,0 +1,13 @@
+import { useEffect, useState } from "react";
+import { request } from "../lib/api";
+
+export function Dashboard() {
+  const [issues, setIssues] = useState([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    request("/issues").then(setIssues).catch((error) => setError(error.message));
+  }, []);
+  return <section><h1>Issues</h1><p role="alert">{error}</p>
+    <ul>{issues.map((issue) => <li key={issue.id}>{issue.title}</li>)}</ul>
+  </section>;
+}

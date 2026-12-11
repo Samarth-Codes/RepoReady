@@ -1,0 +1,121 @@
+name: repoready-production
+x-runtime: &runtime
+  image: repoready-release:${RELEASE:-local}
+  init: true
+  read_only: true
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 160
+  logging: &logs
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+x-settings: &settings
+  APP_ENV: production
+  DATABASE_URL: postgresql+psycopg://rr_app:${RUNTIME_PASSWORD:?Set separate runtime credential}@db:5432/repoready
+  REDIS_URL: redis://redis:6379/0
+  POOL_SIZE: ${POOL_SIZE:-6}
+  POOL_OVERFLOW: ${POOL_OVERFLOW:-4}
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      POSTGRES_DB: repoready
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set database administrator password}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U postgres -d repoready"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logs
+    command: ["redis-server","--appendonly","yes","--maxmemory","384mb","--maxmemory-policy","noeviction"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  migrate:
+    <<: *runtime
+    build:
+      context: .
+      dockerfile: Dockerfile.release
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      <<: *settings
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD}@db:5432/repoready
+      RUNTIME_PASSWORD: ${RUNTIME_PASSWORD}
+    command: ["sh","-ec","alembic upgrade head && python grants.py"]
+  api:
+    <<: *runtime
+    restart: unless-stopped
+    mem_limit: 1400m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    environment:
+      <<: *settings
+      FRONTEND_URL: https://${PUBLIC_HOST:?Set fully qualified hostname}
+      OAUTH_CALLBACK_URL: https://${PUBLIC_HOST}/api/v1/auth/callback
+      ALLOWED_FRONTEND_ORIGINS: '["https://${PUBLIC_HOST}"]'
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:?Configure OAuth}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:?Configure OAuth}
+      SESSION_HOURS: ${SESSION_HOURS:-24}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-3.8-flash}
+      AI_DAILY_REQUESTS: ${AI_DAILY_REQUESTS:-0}
+      AI_DAILY_TOKENS: ${AI_DAILY_TOKENS:-0}
+      AI_DAILY_CENTS: ${AI_DAILY_CENTS:-0}
+      AI_CENTS_PER_MILLION: ${AI_CENTS_PER_MILLION:-0}
+      AI_MAX_INPUT_TOKENS: ${AI_MAX_INPUT_TOKENS:-16000}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-2048}
+      AI_TIMEOUT: ${AI_TIMEOUT:-30}
+      AI_RETRIES: ${AI_RETRIES:-1}
+      IP_RPM: ${IP_RPM:-600}
+      ACCOUNT_RPM: ${ACCOUNT_RPM:-120}
+      USER_ANALYSES: ${USER_ANALYSES:-10}
+      USER_LEARNING: ${USER_LEARNING:-60}
+      USER_INTERVIEWS: ${USER_INTERVIEWS:-12}
+      QUEUE_CAPACITY: ${QUEUE_CAPACITY:-24}
+      CACHE_SECONDS: ${CACHE_SECONDS:-900}
+      METRICS_TOKEN: ${METRICS_TOKEN:?Set monitoring secret}
+      PROVIDER_CONCURRENCY: ${PROVIDER_CONCURRENCY:-2}
+      PROJECTION_CONCURRENCY: ${PROJECTION_CONCURRENCY:-2}
+    command: ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--proxy-headers","--forwarded-allow-ips=172.29.233.1","--no-access-log","--limit-concurrency=150","--timeout-keep-alive=15"]
+    ports: ["127.0.0.1:${API_PORT:-8100}:8000"]
+    healthcheck:
+      test: ["CMD","python","-c","from urllib.request import urlopen; urlopen('http://localhost:8000/api/v1/ready',timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 10
+  worker:
+    <<: *runtime
+    restart: unless-stopped
+    mem_limit: 900m
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      <<: *settings
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    command: ["celery","-A","app.workers.tasks:celery","worker","--concurrency=${WORKER_CONCURRENCY:-2}","--max-tasks-per-child=50","--loglevel=WARNING","--hostname=worker@%h"]
+    healthcheck:
+      test: ["CMD-SHELL","celery -A app.workers.tasks:celery inspect ping -d worker@$$HOSTNAME --timeout 4"]
+      interval: 30s
+      timeout: 9s
+      retries: 5
+      start_period: 15s
+volumes:
+  pgdata:
+  redisdata:
+networks:
+  default:
+    ipam:
+      config: [{subnet: 172.29.233.0/24, gateway: 172.29.233.1}]

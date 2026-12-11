@@ -1,0 +1,5 @@
+import { request } from "../lib/api";
+
+export async function registerAccount(email: string, password: string) {
+  return request("/register", { method: "POST", body: { email, password } });
+}

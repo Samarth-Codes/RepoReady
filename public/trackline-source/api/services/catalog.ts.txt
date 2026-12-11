@@ -1,0 +1,9 @@
+export async function lookupLabels() {
+  const response = await fetch("https://catalog.example.test/labels", {
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok) {
+    throw Object.assign(new Error("Label catalog unavailable"), { status: 502 });
+  }
+  return response.json();
+}

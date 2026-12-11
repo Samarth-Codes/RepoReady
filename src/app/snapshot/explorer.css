@@ -1,0 +1,61 @@
+.real-map {
+  margin-bottom: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.map-levels, .map-tools, .map-tools label, .map-tools div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.map-levels, .map-tools, .map-caption, .map-message { padding: 12px 20px; }
+.map-levels, .map-tools { border-bottom: 1px solid var(--border); }
+.map-levels { padding-block: 0; gap: 0 24px; }
+.map-levels button { font-weight: 550; padding-block: 15px 12px; border-bottom: 3px solid transparent; }
+.map-levels button[aria-pressed=true] { color: var(--accent); border-color: currentColor; }
+.map-tools, .map-caption, .real-map p, .real-map summary, .real-map small { color: var(--muted); font-size: 12px; }
+.map-caption { border-top: 1px solid var(--border); }
+.map-tools label { flex-wrap: nowrap; gap: 8px; margin-right: auto; }
+.map-tools input { color: var(--text); min-width: 0; width: 152px; font-size: 14px; }
+.map-tools button, .map-message button { color: var(--accent); font-weight: 600; }
+.map-tools button:disabled { opacity: .5; }
+.map-message { padding-block: 32px; }
+.real-canvas, .real-flows { display: grid; grid-template-columns: minmax(0,1fr) minmax(260px,28%); }
+.real-canvas aside, .real-flows aside { max-height: clamp(390px,46vw,510px); overflow: auto; }
+.real-canvas aside { padding: 20px; border-left: 1px solid var(--border); }
+.real-map h2 { font: 26px/1.15 var(--display); margin: 6px 0 8px; }
+.real-map h3 { margin: 20px 0 6px; font-weight: 600; font-size: 13px; }
+.real-map summary { cursor: pointer; padding-block: 4px; }
+.real-link, .real-field, .real-flows aside button { border-top: 1px solid var(--border); }
+.real-link { padding: 8px 0; }
+.real-link span, .real-link strong, .real-flows small { display: block; }
+.real-link span { font-size: 12px; color: var(--muted); }
+.real-link strong { font-weight: 550; }
+.real-link svg, .proof svg { display: inline; vertical-align: middle; }
+.real-link button, .real-field, .proof, .real-flows aside button { width: 100%; text-align: left; }
+.real-field, .proof { padding: 6px 0; font: 12px/1.45 var(--mono); color: var(--signal); }
+.real-map button:hover:not(:disabled) { color: var(--accent); }
+.real-flows { grid-template-columns: minmax(220px,30%) minmax(0,1fr); }
+.real-flows aside { border-right: 1px solid var(--border); }
+.real-flows aside button { padding: 14px 18px; }
+.real-flows aside button[aria-pressed=true], #source-evidence { background: var(--signal-soft); color: var(--signal); }
+.real-flows article { padding: 24px; }
+.real-flows ol { margin: 20px 0 0 20px; list-style: decimal-leading-zero; }
+.real-flows li { padding: 12px; border-top: 1px solid var(--border); }
+.real-flows li strong { text-transform: capitalize; font-size: 12px; color: var(--signal); margin-right: 12px; }
+.real-flows li[data-branch=failure] strong { color: var(--danger); }
+.real-map .entity-fields > div > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.real-map .entity-fields small { flex-shrink: 0; max-width: 45%; }
+@media (max-width: 760px) {
+  .real-canvas, .real-flows { grid-template-columns: minmax(0,1fr); }
+  .real-canvas aside, .real-flows aside { border: 0; border-top: 1px solid var(--border); max-height: 320px; }
+  .map-levels { font-size: 13px; gap: 0 14px; padding: 6px 12px; }
+  .map-levels button { padding-block: 8px 5px; }
+  .map-tools { padding: 10px 12px; }
+  .real-flows aside { max-height: 170px; }
+}

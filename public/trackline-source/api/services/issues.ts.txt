@@ -1,0 +1,22 @@
+import { db } from "../storage/db";
+import { cache } from "../storage/cache";
+
+export async function listIssues(userId: string) {
+  const key = "issues:" + userId;
+  const cached = await cache.get(key);
+  if (cached) return JSON.parse(cached);
+  const { rows } = await db.query(
+    "SELECT id, title, status FROM issues WHERE author_id = $1 ORDER BY id DESC", [userId]
+  );
+  await cache.set(key, JSON.stringify(rows), { EX: 60 });
+  return rows;
+}
+
+export async function createIssue(userId: string, title: string) {
+  const { rows: [issue] } = await db.query(
+    "INSERT INTO issues (author_id, title) VALUES ($1, $2) RETURNING id, title, status",
+    [userId, title]
+  );
+  await cache.del("issues:" + userId);
+  return issue;
+}

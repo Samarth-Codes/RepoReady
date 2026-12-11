@@ -1,0 +1,40 @@
+name: rrbench8
+x-bench: &bench
+  image: repoready-bench-api:8
+  environment: &env
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://bench@db:5432/bench
+    REDIS_URL: redis://redis:6379/0
+    IP_RPM: "100000"
+    PYTHONPATH: /service:/bench
+  volumes: ["./:/bench:ro"]
+services:
+  db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: bench, POSTGRES_HOST_AUTH_METHOD: trust}
+    tmpfs: ["/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD","pg_isready","-U","bench"],interval: 2s,timeout: 2s,retries: 20}
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server","--save","","--appendonly","no"]
+    tmpfs: ["/data"]
+  api:
+    <<: *bench
+    build: ..
+    command: ["sh","-ec","alembic upgrade head && python /bench/seed.py && exec uvicorn app.main:app --host 0.0.0.0 --timeout-keep-alive 15 --no-proxy-headers --no-access-log"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+    healthcheck: {test: ["CMD","python","-c","import urllib.request as u; u.urlopen('http://localhost:8000/api/v1/ready')"],interval: 3s,timeout: 3s,retries: 20}
+  worker:
+    <<: *bench
+    command: ["celery","-A","fake_worker:celery","worker","--concurrency=2","--loglevel=WARNING"]
+    depends_on:
+      api: {condition: service_healthy}
+  driver:
+    image: repoready-load:8
+    profiles: ["test"]
+    volumes: ["./:/bench:ro"]
+    entrypoint: ["python","/bench/scenario.py"]
+networks:
+  default: {internal: true}
